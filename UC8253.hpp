@@ -63,24 +63,6 @@ class UC8253 {
 			resolutionSetting();
 			return true;
 		}
-		//bool clear(const uint8_t value) {
-		//	uint16_t i;
-		//	command(CDI);
-		//	data(0x97);
-
-		//	command(DTM1); /* DTM1 -> 0x10, DTM2 -> 0x13 */
-		//	for (i=0;i<fbsiz;i++) data(value);
-
-		//	command(DTM2); 
-		//	for (i=0;i<fbsiz;i++) data(value);
-
-		//	if (!powerOn()) return false;
-		//	command(DRF);
-		//	WAIT_FAILURE("Refresh Sequence");
-		//	if (!powerOff()) return false;
-
-		//	return true;
-		//}
 	private:
 		SPIClass *scrSPI;
 		uint8_t *fb, *oldfb;
