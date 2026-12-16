@@ -1,5 +1,6 @@
 #include <SPI.h>
 #include <Arduino.h>
+
 #include "fonts.hpp"
 
 #define WAIT_FAILURE(waiter)\
@@ -45,13 +46,13 @@ class UC8253 {
 			rotated=false;
 			this->max_string_size=fbsiz/8;
 		}
-		bool start(void) {
+		bool start(SPISettings settings) {
 			digitalWrite(cs, HIGH);
 			digitalWrite(dc, HIGH);
 			digitalWrite(res, HIGH);
 
 			scrSPI->begin(scl, -1, sda, cs); 
-			scrSPI->beginTransaction(SPISettings(SPI_MAX_W_SPEED, SPI_DATA_ORDER, SPI_DATAMODE));
+			scrSPI->beginTransaction(settings);
 			return true;
 		}
 		bool end(void) {
