@@ -1,5 +1,6 @@
-#define TRUE 1
-#define FALSE 0
+#include <SPI.h>
+#include <Arduino.h>
+#include "fonts.hpp"
 
 #define WAIT_FAILURE(waiter)\
 	do {\
@@ -14,151 +15,296 @@
 	do {\
 		if (!(predicate)) {\
 			if (!Serial) Serial.begin(baud);\
-			while (1) {\
-				Serial.printf("%s, line (%d)", (msg), __LINE__);\
-				delay(100);\
+			Serial.printf("%s, line (%d)", (msg), __LINE__);\
+			return false;\
 			}\
 		}\
 	} while(0)
 
+#define WHITE 0x00
+#define BLACK 0xff
+#define TRUE 1
+#define FALSE 0
+
 class UC8253 {
 	public:
-		UC8253(const uint8_t sda, const uint8_t scl, const uint8_t cs, const uint8_t dc, const uint8_t res, 
-				const uint8_t busy, const uint16_t width, const uint16_t height, SPIClass *scrSPI) : sda(sda), scl(scl), cs(cs), 
-		dc(dc), res(res), busy(busy), width(width), height(height), scrSPI(scrSPI){
+		UC8253(const uint8_t sda, const uint8_t scl, const uint8_t cs, const uint8_t dc, const uint8_t res, const uint8_t busy, const uint32_t width, const uint32_t height, const uint32_t baud, SPIClass *scrSPI) : sda(sda), scl(scl), cs(cs), dc(dc), res(res), busy(busy), width(width), height(height), baud(baud), scrSPI(scrSPI) {
+			fbsiz=width*height/8;
+			if(!Serial)Serial.begin(baud);
+			fb=(uint8_t*)malloc(sizeof(uint8_t)*fbsiz);
+			oldfb=(uint8_t*)malloc(sizeof(uint8_t)*fbsiz);
+			memset(fb, 0x00, fbsiz);
+			memset(oldfb, 0x00, fbsiz);
+
 			pinMode(busy, INPUT);
 			pinMode(res, OUTPUT);
 			pinMode(cs, OUTPUT);
 			pinMode(dc, OUTPUT);
-			baud=115200; /*default init*/
-			power_is_on=false;
+			deep_sleep=false;
 			upside_down=false;
-
-			fbsiz=(width>>3)*height;
-			fb=(uint8_t*)malloc(sizeof(uint8_t)*fbsiz);
-			oldfb=(uint8_t*)malloc(sizeof(uint8_t)*fbsiz);
-			if (!fb || !oldfb) {
-				if (!Serial) Serial.begin(baud);
-				while (1) {
-					Serial.printf("fb/oldfb allocation failed\n");
-					delay(1000);
-				}
-			}
+			rotated=false;
+			this->max_string_size=fbsiz/8;
 		}
-		bool begin(const SPISettings settings, const uint64_t baud=115200) {
-			if (!Serial) {Serial.begin(baud);}
-			scrSPI->begin(scl, -1, sda, cs); /* No miso line, data should be sent back via SDA? fake spi and all */
-			scrSPI->beginTransaction(settings);
+		bool start(void) {
+			digitalWrite(cs, HIGH);
+			digitalWrite(dc, HIGH);
+			digitalWrite(res, HIGH);
 
-			/* HW reset sequence */
-			if (!HWReset()) return false;
-
-			/* SW reset sequence */
-			command(PSR);
-			data(0xd7);
-			data(0x0e);
-
-			panelSetting();
-
-			resolutionSetting();
+			scrSPI->begin(scl, -1, sda, cs); 
+			scrSPI->beginTransaction(SPISettings(SPI_MAX_W_SPEED, SPI_DATA_ORDER, SPI_DATAMODE));
 			return true;
+		}
+		bool end(void) {
+			sleep();
+			scrSPI->endTransaction();
+			scrSPI->end();
+			return true;
+		}
+		bool partial_refresh(void) {
+			size_t i, j;
+			if (!hwreset()) return false;
+			sendconfig(true);
+			setPartialWin(0, 0, 240, 415);
+			command(PTIN);
+			command(DTM2);
+			if (!waitBusy()) return false;
+			for (i=0, j=0;i<fbsiz;i++,j++) {
+				if (j==(width>>3)) {
+					j=0;
+					data(0xff);/* screen padding?*/
+				}
+				data(fb[i]);
+			} 
+
+			if (!refresh()) return false;
+			command(PTOUT);
+			if (!sleep()) return false;
+
+			return true;
+		}
+		bool clear(void) {
+			size_t i;
+			if (!hwreset()) return false;
+			command(DTM2);
+			if (!waitBusy()) return false; /* Clear the bg */
+			for (i=0;i<fbsiz;i++) data(0xff);
+
+			command(DTM1);
+			if (!waitBusy()) return false; /* Clear the bg */
+			for (i=0;i<fbsiz;i++) data(0x00);
+			sendconfig(false);
+			if (!refresh()) return false;
+			if (!sleep()) return false;
+
+			return true;
+		}
+		void pixel(const uint16_t x, const uint16_t y, const uint8_t bool_value) {
+			uint8_t tmpbuf=flip_byte(fb[y*(width>>3)+(x>>3)]);
+			tmpbuf=(tmpbuf&~(1<<(x%8)))|((!!bool_value)<<(x%8));
+			fb[y*(width>>3)+(x>>3)]=flip_byte(tmpbuf);
+		}
+		void drawChar(const uint16_t x, const uint16_t y, uint8_t bool_value, const char c) {
+			bitmap(x, y, 1, 8, !!bool_value, FONT_SEL(pearlbasic_8x8, c));
+		}
+		void printf(const uint16_t x, const uint16_t y, const uint8_t bool_value, const char *fmt, ...) {
+			char pstring[this->max_string_size];
+			va_list args;
+			char c;
+			uint16_t cx=x, cy=y, i=0;
+
+			va_start(args, fmt);
+			vsprintf(pstring, fmt, args);
+			va_end(args);
+
+			while ((c=*(pstring+i++))!=0) {
+				if (cx>=width) {
+					cx=0;
+					cy+=8;
+				}
+				if (cy>=height) return; /* Ignore all else */
+
+				if ((uint8_t)c<(uint8_t)' ') {
+					switch ((uint8_t)c) {
+						case (uint8_t)'\0':
+							return;
+						case (uint8_t)'\n':
+							cy+=8;
+							cx=0;
+							break;
+						case (uint8_t)'\t':
+							cx+=16;
+							break;
+						case (uint8_t)'\r':
+							cx=0;
+							break;
+						default: break;
+					}
+				} else if ((uint8_t)c<=(uint8_t)'~') {
+					drawChar(cx, cy, !!bool_value, c);
+					cx+=8;
+				} else continue; /* ignore everything else for now */
+			}
+			/* Bad behaviour, but whatever, im lazy */
+			if (!printc_locked) {
+				this->printc_cx=cx;
+				this->printc_cy=cy;
+			}
 		}
 	private:
 		SPIClass *scrSPI;
+		uint8_t sda, scl, cs, dc, res, busy, printc_locked;
 		uint8_t *fb, *oldfb;
-		uint8_t sda, scl, cs, dc, res, busy; 
-		bool power_is_on, upside_down;
-		uint16_t width, height;
-		size_t fbsiz;
+		uint32_t width, height, printc_cx, printc_cy;
+		size_t fbsiz, max_string_size;
 		uint64_t baud;
-		typedef enum {PSR=0x00,PWR=0x01,POF=0x02,PFS=0x03,PON=0x04,PMES=0x05,BTST=0x06,DSLP=0x07,DTM1=0x10,DSP=0x11,DRF=0x12,DTM2=0x13,AUTO=0x17,LUTC=0x20,LUTWW=0x21,LUTKW=0x22,LUTWK=0x23,LUTKK=0x24,LUTOPT=0x2A,PLL=0x30,TSC=0x40,TSE=0x41,TSW=0x42,TSR=0x43,PBC=0x44,CDI=0x50,LPD=0x51,TCON=0x60,TRES=0x61,GSST=0x65,REV=0x70,FLG=0x71,CRC=0x72,AMV=0x80,VV=0x81,VDCS=0x82,PTL=0x90,PTIN=0x91,PTOUT=0x92,PGM=0xA0,APG=0xA1,ROTP=0xA2,CCSET=0xE0,PWS=0xE3,LVSEL=0xE4,TSSET=0xE5
-		} command_t;
-		void setfb(const uint8_t value) {
-			memset(fb, value, fbsiz);
-		}
-		void setfb(const uint8_t value, const size_t start, const size_t size) {
-			memset(fb+start, value, size);
-		}
-		bool powerOn(void) {
-			if (power_is_on==false) {
-				command(PON);
-				WAIT_FAILURE("Power ON Sequence");
-				power_is_on=true;
-				return true;
-			} else {
-				return false;
-			}
-		}
-		bool powerOff(void) {
-			if (power_is_on==true) {
-				command(POF);
-				WAIT_FAILURE("Power OFF Sequence");
-				power_is_on=false;
-				return true;
-			} else {
-				return false;
-			}
-		}
-		void data(const uint8_t data) {
-			digitalWrite(dc, HIGH);
-			digitalWrite(cs, LOW);
-			scrSPI->transfer(data);
-			digitalWrite(cs, HIGH);
+		bool deep_sleep, upside_down, rotated;
+		typedef enum {PSR=0x00,PWR=0x01,POF=0x02,PFS=0x03,PON=0x04,PMES=0x05,BTST=0x06,DSLP=0x07,DTM1=0x10,DSP=0x11,DRF=0x12,DTM2=0x13,AUTO=0x17,LUTC=0x20,LUTWW=0x21,LUTKW=0x22,LUTWK=0x23,LUTKK=0x24,LUTOPT=0x2A,PLL=0x30,TSC=0x40,TSE=0x41,TSW=0x42,TSR=0x43,PBC=0x44,CDI=0x50,LPD=0x51,TCON=0x60,TRES=0x61,GSST=0x65,REV=0x70,FLG=0x71,CRC=0x72,AMV=0x80,VV=0x81,VDCS=0x82,PTL=0x90,PTIN=0x91,PTOUT=0x92,PGM=0xA0,APG=0xA1,ROTP=0xA2,CCSET=0xE0,PWS=0xE3,LVSEL=0xE4,TSSET=0xE5} cmd_t;
+		bool hwreset(void) {
+			digitalWrite(res, HIGH);
+			delay(10);
+			digitalWrite(res, LOW);
+			delay(10);
+			digitalWrite(res, HIGH);
+			return waitBusy();
 		}
 		void command(const uint8_t cmd) {
+			if (!scrSPI) return; /* just fail silently */
+
 			digitalWrite(dc, LOW);
 			digitalWrite(cs, LOW);
 			scrSPI->transfer(cmd);
 			digitalWrite(cs, HIGH);
 		}
-		void resolutionSetting(void) {
-			ASSERT(height<=480, "Height exceeded max (480)");
-			ASSERT(width<=240, "Width exceeded max (240)");
+		void data(const uint8_t dat) {
+			if (!scrSPI) return; /* just fail silently */
+
+			digitalWrite(dc, HIGH);
+			digitalWrite(cs, LOW);
+			scrSPI->transfer(dat);
+			digitalWrite(cs, HIGH);
+		}
+		void bitmap(const uint16_t x, const uint16_t y, const uint16_t bytew, const uint16_t h, const uint8_t bool_value, const uint8_t *bm) {
+			uint16_t r, c;
+			uint8_t b;
+			for (r=0;r<h;r++) {
+				for (c=0;c<bytew;c++) {
+					/*current byte: bm[r*bytew+c]*/
+					for (b=0;b<8;b++) {
+						/* Colour (C) and Bitness (B)
+						 * C(1) = WHITE, C(0) = BLACK
+						 * B(1) = HIGH,  B(0) = LOW
+						 * C B Output 
+						 * 0 0 1 : Low bit with black, is white
+						 * 0 1 0 : High bit with black is black
+						 * 1 0 0 : low bit with white is black
+						 * 1 1 1 : high bit with white is white
+						 * equiv to ~(C^B)
+						 * equiv to !C != !B
+						 *
+						 * */
+						if (c>this->width) continue;
+						if (r>this->height) return;
+						if (((!!bool_value)!=WHITE) != (((bm[r*bytew+c] & (0x80 >> b))>>(7-b))!=1)) {
+							pixel(x+b+(c*8), y+r, 1);
+						} else {
+							pixel(x+b+(c*8), y+r, 0);
+						}
+						// Old: pixel(x+b+(c*8), y+r, ((bm[r*bytew+c] & (0x80 >> b))>>(7-b)));
+					}
+				}
+			}
+			if (!printc_locked) {
+				this->printc_cx=x+b+(c*8);
+				this->printc_cy=y+r;
+			}
+		}
+		bool refresh(void) {
+			command(PON);
+			if (!waitBusy()) return false;
+			delay(20);
+
+			command(DRF);
+			if (!waitBusy()) return false;
+			delay(20);
+
+			command(POF);
+			if (!waitBusy()) return false;
+			delay(20);
+			return true;
+		}
+		bool waitBusy(const unsigned long int threshold=10000) {
+			unsigned long int start=millis();
+			while (millis()-start<threshold) {
+				if (digitalRead(busy)==HIGH) return true;
+				delay(10);
+			}
+			return false;
+		}
+		bool sleep(void) {
+			if (!deep_sleep) {
+				if (!waitBusy()) return false;
+				command(DSLP);
+				data(0xA5);
+				deep_sleep=true;
+			}
+			return true;
+		}
+		void setPartialWin(const uint32_t x, const uint32_t y, const uint32_t ex, const uint32_t ey) {
+			command(PTL);
+			data((x&0xf8)|0x7);
+			data((ex&0xf8)|0x7);
+
+			data(y>>8);
+			data(y&0xff);
+			data(ey>>8);
+			data(ey&0xff);
+			data(0x00);
+		}
+		void sendconfig(const bool partial_refresh=false) {
+			command(0x00);
+			data(0b11011111);
+			data(0x0e);
 
 			command(TRES);
-			data((width-1)>>3); /**/
-			data(height>>8); /* Take MSB*/
-			data(((height-1)&0xff)); /* I think this is correct */
-		}
-		bool HWReset(void) {
-			digitalWrite(res, LOW);
-			delay(10);
-			digitalWrite(res, HIGH);
-			delay(10);
-			digitalWrite(res, LOW);
-			WAIT_FAILURE("HW RESET SEQUENCE");
+			data(width&0xf7);
+			data(height>>8);
+			data(height&0xff);
 
-			return true;
-		}
-		void panelSetting(void) {
-			uint8_t byte1; /* most args don't reach more than 4 bytes*/
-			/* Startup configuration */
-			ASSERT(height<=480, "Height exceeded max (480)");
-			ASSERT(width<=240, "Width exceeded max (240)");
-			if (height<240) {
-				byte1=0b00;
-			} else if (height<320) {
-				byte1=0b01;
-			} else if (height<400) {
-				byte1=0b10;
+			if (partial_refresh) {
+				command(0xe0);
+				data(0x02);
+				command(0xe5);
+				data(0x6e);
+				command(0x50);
+				data(0xC7);
 			} else {
-				byte1=0b11;
+				command(0xe0);
+				data(0x02);
+				command(0xe5);
+				data(0x00);
+				command(0x50);
+				data(0xD7);
 			}
-			byte1=(((((((byte1<<2)|0b1)<<1)|0b1)<<1)|0b1)<<2); /* REG (lut selection), KW/R*/
-			if (upside_down) byte1=byte1|0b11; /*UD/SHL*/
-			byte1=((byte1<<1)|0b1)<<1; /*SHD_N, RST_N = 0*/
-
-			command(PSR);
-			data(byte1);
-			data(0x8D);
 		}
-		bool waitBusy(uint32_t wait=10000) {
-			uint32_t start=millis();
-			/* BUSY is active LOW */
-			while (digitalRead(busy)==LOW) {
-				if (millis()-start>wait) return false;
-				delay(100);
-			}
-			return true;
+		uint8_t flip_byte(uint8_t byte) {
+			uint8_t LUT[]={
+				0x00, 0x80, 0x40, 0xC0, 0x20, 0xA0, 0x60, 0xE0, 0x10, 0x90, 0x50, 0xD0, 0x30, 0xB0, 0x70, 0xF0, 
+				0x08, 0x88, 0x48, 0xC8, 0x28, 0xA8, 0x68, 0xE8, 0x18, 0x98, 0x58, 0xD8, 0x38, 0xB8, 0x78, 0xF8, 
+				0x04, 0x84, 0x44, 0xC4, 0x24, 0xA4, 0x64, 0xE4, 0x14, 0x94, 0x54, 0xD4, 0x34, 0xB4, 0x74, 0xF4, 
+				0x0C, 0x8C, 0x4C, 0xCC, 0x2C, 0xAC, 0x6C, 0xEC, 0x1C, 0x9C, 0x5C, 0xDC, 0x3C, 0xBC, 0x7C, 0xFC, 
+				0x02, 0x82, 0x42, 0xC2, 0x22, 0xA2, 0x62, 0xE2, 0x12, 0x92, 0x52, 0xD2, 0x32, 0xB2, 0x72, 0xF2, 
+				0x0A, 0x8A, 0x4A, 0xCA, 0x2A, 0xAA, 0x6A, 0xEA, 0x1A, 0x9A, 0x5A, 0xDA, 0x3A, 0xBA, 0x7A, 0xFA,
+				0x06, 0x86, 0x46, 0xC6, 0x26, 0xA6, 0x66, 0xE6, 0x16, 0x96, 0x56, 0xD6, 0x36, 0xB6, 0x76, 0xF6, 
+				0x0E, 0x8E, 0x4E, 0xCE, 0x2E, 0xAE, 0x6E, 0xEE, 0x1E, 0x9E, 0x5E, 0xDE, 0x3E, 0xBE, 0x7E, 0xFE,
+				0x01, 0x81, 0x41, 0xC1, 0x21, 0xA1, 0x61, 0xE1, 0x11, 0x91, 0x51, 0xD1, 0x31, 0xB1, 0x71, 0xF1,
+				0x09, 0x89, 0x49, 0xC9, 0x29, 0xA9, 0x69, 0xE9, 0x19, 0x99, 0x59, 0xD9, 0x39, 0xB9, 0x79, 0xF9, 
+				0x05, 0x85, 0x45, 0xC5, 0x25, 0xA5, 0x65, 0xE5, 0x15, 0x95, 0x55, 0xD5, 0x35, 0xB5, 0x75, 0xF5,
+				0x0D, 0x8D, 0x4D, 0xCD, 0x2D, 0xAD, 0x6D, 0xED, 0x1D, 0x9D, 0x5D, 0xDD, 0x3D, 0xBD, 0x7D, 0xFD,
+				0x03, 0x83, 0x43, 0xC3, 0x23, 0xA3, 0x63, 0xE3, 0x13, 0x93, 0x53, 0xD3, 0x33, 0xB3, 0x73, 0xF3, 
+				0x0B, 0x8B, 0x4B, 0xCB, 0x2B, 0xAB, 0x6B, 0xEB, 0x1B, 0x9B, 0x5B, 0xDB, 0x3B, 0xBB, 0x7B, 0xFB,
+				0x07, 0x87, 0x47, 0xC7, 0x27, 0xA7, 0x67, 0xE7, 0x17, 0x97, 0x57, 0xD7, 0x37, 0xB7, 0x77, 0xF7, 
+				0x0F, 0x8F, 0x4F, 0xCF, 0x2F, 0xAF, 0x6F, 0xEF, 0x1F, 0x9F, 0x5F, 0xDF, 0x3F, 0xBF, 0x7F, 0xFF
+			};
+			return LUT[byte];
 		}
 };
