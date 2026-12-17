@@ -70,9 +70,11 @@ class UC8253 {
 			command(DTM2);
 			if (!waitBusy()) return false;
 			for (i=0, j=0;i<fbsiz;i++,j++) {
-				if (j==(width>>3)) {
-					j=0;
-					data(0xff);/* screen padding?*/
+				if (upside_down) {
+					if (j==(width>>3)) {
+						j=0;
+						data(0xff);/* screen padding?*/
+					}
 				}
 				data(fb[i]);
 			} 
@@ -83,6 +85,10 @@ class UC8253 {
 
 			return true;
 		}
+		void set_upside_down(bool upside_down) {this->upside_down=upside_down;}
+		bool get_upside_down(bool) {return this->upside_down;}
+		void set_rotated(bool rotated) {this->rotated=rotated;}
+		bool get_rotated(bool) {return this->rotated;}
 		bool clear(void) {
 			size_t i;
 			if (!hwreset()) return false;
@@ -263,7 +269,11 @@ class UC8253 {
 		}
 		void sendconfig(const bool partial_refresh=false) {
 			command(0x00);
-			data(0b11011111);
+			if (upside_down) {
+				data(0b11011111);
+			} else {
+				data(0b11010011);
+			}
 			data(0x0e);
 
 			command(TRES);
