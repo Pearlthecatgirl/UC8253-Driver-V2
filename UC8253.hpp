@@ -69,16 +69,14 @@ class UC8253 {
 			command(PTIN);
 			command(DTM2);
 			if (!waitBusy()) return false;
+			if (!upside_down) data(0xaa); /* padding at the start*/
 			for (i=0, j=0;i<fbsiz;i++,j++) {
-				if (upside_down) {
-					if (j==(width>>3)) {
-						j=0;
-						data(0xff);/* screen padding?*/
-					}
+				if (j==(width>>3)) {
+					j=0;
+					data(0xaa);/* screen padding?*/
 				}
 				data(fb[i]);
-			} 
-
+			}
 			if (!refresh()) return false;
 			command(PTOUT);
 			if (!sleep()) return false;
@@ -157,10 +155,12 @@ class UC8253 {
 				this->printc_cy=cy;
 			}
 		}
+		void test(void) {
+		}
+		uint8_t *fb, *oldfb;
 	private:
 		SPIClass *scrSPI;
 		uint8_t sda, scl, cs, dc, res, busy, printc_locked;
-		uint8_t *fb, *oldfb;
 		uint32_t width, height, printc_cx, printc_cy;
 		size_t fbsiz, max_string_size;
 		uint64_t baud;
@@ -272,6 +272,7 @@ class UC8253 {
 			if (upside_down) {
 				data(0b11011111);
 			} else {
+				//data(0b11010011);
 				data(0b11010011);
 			}
 			data(0x0e);
