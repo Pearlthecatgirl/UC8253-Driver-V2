@@ -69,7 +69,8 @@ class UC8253 {
 			command(PTIN);
 			command(DTM2);
 			if (!waitBusy()) return false;
-			if (!upside_down) data(0xaa); /* padding at the start*/
+			if (!upside_down || rotated) data(0xaa); /* padding at the start*/
+
 			for (i=0, j=0;i<fbsiz;i++,j++) {
 				if (j==(width>>3)) {
 					j=0;
@@ -77,6 +78,7 @@ class UC8253 {
 				}
 				data(fb[i]);
 			}
+
 			if (!refresh()) return false;
 			command(PTOUT);
 			if (!sleep()) return false;
@@ -267,14 +269,25 @@ class UC8253 {
 			data(ey&0xff);
 			data(0x00);
 		}
-		void sendconfig(const bool partial_refresh=false) {
+		bool sendconfig(const bool partial_refresh=false) {
+			uint8_t byte1=0b11010;
 			command(0x00);
-			if (upside_down) {
-				data(0b11011111);
-			} else {
-				//data(0b11010011);
-				data(0b11010011);
-			}
+
+			if (upside_down) byte1++;
+			byte1=byte1<<1;
+			if (rotated) byte1++;
+			byte1=byte1<<2;
+			byte1=byte1+3;
+
+			/*Determine the width and stuffs :3*/
+			
+			/* For command PSR
+			 * BYTE 1:
+			 * 0b11
+			 *
+			 * */
+
+			data(byte1);
 			data(0x0e);
 
 			command(TRES);
