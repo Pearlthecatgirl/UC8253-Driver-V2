@@ -68,15 +68,49 @@ class UC8253 {
 			command(PTIN);
 			command(DTM2);
 			if (!waitBusy()) return false;
-			if (!upside_down || rotated) data(0xaa); /* padding at the start*/
 
-			for (i=0, j=0;i<fbsiz;i++,j++) {
-				if (j==(width>>3)) {
-					j=0;
-					data(0xaa);/* screen padding?*/
+			/* refactor this later TODO! */
+
+			//if (!upside_down ) data(0xaa); /* padding at the start*/
+
+			if (upside_down && !rotated) {
+				data(0xaa);
+				for (i=0, j=0;i<fbsiz;i++,j++) {
+					if (j==(width>>3)) {
+						j=0;
+						data(0xaa);/* screen padding?*/
+					}
+					data(fb[i]);
 				}
-				data(fb[i]);
+			} else if (!upside_down && !rotated) {
+				data(0xaa);
+				for (i=0, j=0;i<fbsiz;i++,j++) {
+					if (j==(width>>3)) {
+						j=0;
+						data(0xaa);/* screen padding?*/
+					}
+					data(fb[i]);
+				}
+			} else if (upside_down && rotated) {
+				size_t k,l;
+				for (k=0;k<height;k++) {
+					for (l=(width>>3)-1;l>0;l--) {
+						data(flip_byte(fb[k*(width>>3)+l]));
+					}
+					data(flip_byte(fb[k*(width>>3)]));
+					data(0xaa);
+				}
+			} else if (!upside_down && rotated) {
+				for (i=0, j=0;i<fbsiz;i++,j++) {
+					if (j==(width>>3)) {
+						j=0;
+						data(0xaa);/* screen padding?*/
+					}
+					data(fb[i]);
+				}
 			}
+
+
 
 			if (!refresh()) return false;
 			command(PTOUT);
@@ -97,11 +131,9 @@ class UC8253 {
 
 			command(DTM1);
 			ASSERT(waitBusy(), "waitbusy failed\n"); /* Clear the bg */
-			Serial.printf("meow3\n");
 			for (i=0;i<fbsiz;i++) data(0x00);
 			sendconfig(false);
 			ASSERT(refresh(), "refresh\n");
-			Serial.printf("meow4");
 			ASSERT(sleep(), "sleep\n");
 
 			return true;
