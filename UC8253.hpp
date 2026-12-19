@@ -14,11 +14,10 @@
 
 #define ASSERT(predicate, msg)\
 	do {\
-		if (!(predicate)) {\
-			if (!Serial) Serial.begin(baud);\
-			Serial.printf("%s, line (%d)", (msg), __LINE__);\
+		if (predicate==false) {\
+			if (!Serial) {Serial.begin(baud);delay(1000);}\
+			Serial.printf("%s, line (%d)\n", (msg), __LINE__);\
 			return false;\
-			}\
 		}\
 	} while(0)
 
@@ -44,7 +43,7 @@ class UC8253 {
 			deep_sleep=false;
 			upside_down=false;
 			rotated=false;
-			this->max_string_size=fbsiz/8;
+			this->max_string_size=(fbsiz/8);
 		}
 		bool start(SPISettings settings) {
 			digitalWrite(cs, HIGH);
@@ -91,24 +90,27 @@ class UC8253 {
 		bool get_rotated(bool) {return this->rotated;}
 		bool clear(void) {
 			size_t i;
-			if (!hwreset()) return false;
+			ASSERT(hwreset(), "hw reset failed\n");
 			command(DTM2);
-			if (!waitBusy()) return false; /* Clear the bg */
+			ASSERT(waitBusy(), "waitbusy failed\n"); /* Clear the bg */
 			for (i=0;i<fbsiz;i++) data(0xff);
 
 			command(DTM1);
-			if (!waitBusy()) return false; /* Clear the bg */
+			ASSERT(waitBusy(), "waitbusy failed\n"); /* Clear the bg */
+			Serial.printf("meow3\n");
 			for (i=0;i<fbsiz;i++) data(0x00);
 			sendconfig(false);
-			if (!refresh()) return false;
-			if (!sleep()) return false;
+			ASSERT(refresh(), "refresh\n");
+			Serial.printf("meow4");
+			ASSERT(sleep(), "sleep\n");
 
 			return true;
 		}
 		void pixel(const uint16_t x, const uint16_t y, const uint8_t bool_value) {
-			uint8_t tmpbuf=flip_byte(fb[y*(width>>3)+(x>>3)]);
-			tmpbuf=(tmpbuf&~(1<<(x%8)))|((!!bool_value)<<(x%8));
-			fb[y*(width>>3)+(x>>3)]=flip_byte(tmpbuf);
+			uint16_t ix=(rotated ? y : x), iy=(rotated ? x : y);
+			uint8_t tmpbuf=flip_byte(fb[iy*(width>>3)+(ix>>3)]);
+			tmpbuf=(tmpbuf&~(1<<(ix%8)))|((!!bool_value)<<(ix%8));
+			fb[iy*(width>>3)+(ix>>3)]=flip_byte(tmpbuf);
 		}
 		void drawChar(const uint16_t x, const uint16_t y, uint8_t bool_value, const char c) {
 			bitmap(x, y, 1, 8, !!bool_value, FONT_SEL(pearlbasic_8x8, c));
@@ -152,18 +154,18 @@ class UC8253 {
 				} else continue; /* ignore everything else for now */
 			}
 			/* Bad behaviour, but whatever, im lazy */
-			if (!printc_locked) {
-				this->printc_cx=cx;
-				this->printc_cy=cy;
-			}
 		}
-		void test(void) {
+		void c(uint8_t c) {
+			command(c);
+		}
+		void d(uint8_t d) {
+			data(d);
 		}
 		uint8_t *fb, *oldfb;
 	private:
 		SPIClass *scrSPI;
-		uint8_t sda, scl, cs, dc, res, busy, printc_locked;
-		uint32_t width, height, printc_cx, printc_cy;
+		uint8_t sda, scl, cs, dc, res, busy;
+		uint32_t width, height;
 		size_t fbsiz, max_string_size;
 		uint64_t baud;
 		bool deep_sleep, upside_down, rotated;
@@ -174,6 +176,7 @@ class UC8253 {
 			digitalWrite(res, LOW);
 			delay(10);
 			digitalWrite(res, HIGH);
+			delay(20);
 			return waitBusy();
 		}
 		void command(const uint8_t cmd) {
@@ -222,27 +225,29 @@ class UC8253 {
 					}
 				}
 			}
-			if (!printc_locked) {
-				this->printc_cx=x+b+(c*8);
-				this->printc_cy=y+r;
-			}
 		}
 		bool refresh(void) {
 			command(PON);
-			if (!waitBusy()) return false;
+			ASSERT(waitBusy(), "Power On\n");
 			delay(20);
 
 			command(DRF);
-			if (!waitBusy()) return false;
+			ASSERT(waitBusy(), "Display refresh\n");
 			delay(20);
 
 			command(POF);
-			if (!waitBusy()) return false;
+			ASSERT(waitBusy(), "Power Off\n");
 			delay(20);
 			return true;
 		}
 		bool waitBusy(const unsigned long int threshold=10000) {
 			unsigned long int start=millis();
+			if (digitalRead(busy)==HIGH) { /* maybe its not low yet*/
+				delay(10);
+				if (digitalRead(busy)==HIGH) { /* maybe its not low yet*/
+					return true;
+				}
+			}
 			while (millis()-start<threshold) {
 				if (digitalRead(busy)==HIGH) return true;
 				delay(10);
@@ -280,7 +285,7 @@ class UC8253 {
 			byte1=byte1+3;
 
 			/*Determine the width and stuffs :3*/
-			
+
 			/* For command PSR
 			 * BYTE 1:
 			 * 0b11
@@ -310,6 +315,7 @@ class UC8253 {
 				command(0x50);
 				data(0xD7);
 			}
+			return true;
 		}
 		uint8_t flip_byte(uint8_t byte) {
 			uint8_t LUT[]={
