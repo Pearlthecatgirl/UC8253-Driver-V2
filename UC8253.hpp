@@ -110,8 +110,6 @@ class UC8253 {
 				}
 			}
 
-
-
 			if (!refresh()) return false;
 			command(PTOUT);
 			if (!sleep()) return false;
