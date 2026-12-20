@@ -142,8 +142,8 @@ class UC8253 {
 			tmpbuf=(tmpbuf&~(1<<(ix%8)))|((!!bool_value)<<(ix%8));
 			fb[iy*(width>>3)+(ix>>3)]=flip_byte(tmpbuf);
 		}
-		void drawChar(const uint16_t x, const uint16_t y, uint8_t bool_value, const char c) {
-			bitmap(x, y, 1, 8, !!bool_value, FONT_SEL(pearlbasic, c, 8));
+		void drawChar(const uint16_t x, const uint16_t y, uint8_t bool_value, const uint8_t *bm, const size_t size, const char c) {
+			bitmap(x, y, 1, 8, !!bool_value, FONT_SEL(pearlbasic8, c));
 		}
 		void printf(const uint16_t x, const uint16_t y, const uint8_t bool_value, const char *fmt, ...) {
 			char pstring[this->max_string_size];
@@ -225,8 +225,8 @@ class UC8253 {
 			scrSPI->transfer(dat);
 			digitalWrite(cs, HIGH);
 		}
-		void bitmap(const uint16_t x, const uint16_t y, const uint16_t bytew, const uint16_t h, const uint8_t bool_value, const uint8_t *bm) {
-			uint16_t r, c;
+		void bitmap(const size_t x, const size_t y, const size_t bytew, const size_t h, const uint8_t bool_value, const uint8_t *bm) {
+			size_t r, c;
 			uint8_t b;
 			for (r=0;r<h;r++) {
 				for (c=0;c<bytew;c++) {
