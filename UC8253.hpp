@@ -142,10 +142,10 @@ class UC8253 {
 			tmpbuf=(tmpbuf&~(1<<(ix%8)))|((!!bool_value)<<(ix%8));
 			fb[iy*(width>>3)+(ix>>3)]=flip_byte(tmpbuf);
 		}
-		void drawChar(const uint16_t x, const uint16_t y, uint8_t bool_value, const uint8_t *bm, const size_t size, const char c) {
-			bitmap(x, y, 1, 8, !!bool_value, FONT_SEL(pearlbasic8, c));
+		void drawChar(const uint16_t x, const uint16_t y, uint8_t bool_value, const uint8_t *bm, const size_t size) {
+			bitmap(x, y, (size>>3), size, !!bool_value, bm); /* x / 8 -> for the byte width */
 		}
-		void printf(const uint16_t x, const uint16_t y, const uint8_t bool_value, const char *fmt, ...) {
+		void printf(const uint16_t x, const uint16_t y, const uint8_t bool_value, const char *fmt, ...)  {
 			char pstring[this->max_string_size];
 			va_list args;
 			char c;
