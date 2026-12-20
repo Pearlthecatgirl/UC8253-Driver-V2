@@ -145,7 +145,8 @@ class UC8253 {
 		void drawChar(const uint16_t x, const uint16_t y, uint8_t bool_value, const uint8_t *bm, const size_t size) {
 			bitmap(x, y, (size>>3), size, !!bool_value, bm); /* x / 8 -> for the byte width */
 		}
-		void printf(const size_t x, const size_t y, const uint8_t bool_value, const uint8_t **bm_map, const size_t size, const char *fmt, ...)  {
+		template <size_t COLS>
+		void printf(const size_t x, const size_t y, const uint8_t bool_value, const uint8_t bm_map[][COLS], const size_t size, const char *fmt, ...)  {
 			char pstring[this->max_string_size];
 			va_list args;
 			char c;
