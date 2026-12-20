@@ -145,11 +145,11 @@ class UC8253 {
 		void drawChar(const uint16_t x, const uint16_t y, uint8_t bool_value, const uint8_t *bm, const size_t size) {
 			bitmap(x, y, (size>>3), size, !!bool_value, bm); /* x / 8 -> for the byte width */
 		}
-		void printf(const uint16_t x, const uint16_t y, const uint8_t bool_value, const char *fmt, ...)  {
+		void printf(const size_t x, const size_t y, const uint8_t bool_value, const uint8_t **bm_map, const size_t size, const char *fmt, ...)  {
 			char pstring[this->max_string_size];
 			va_list args;
 			char c;
-			uint16_t cx=x, cy=y, i=0;
+			size_t cx=x, cy=y, i=0;
 
 			va_start(args, fmt);
 			vsprintf(pstring, fmt, args);
@@ -185,16 +185,10 @@ class UC8253 {
 			}
 			/* Bad behaviour, but whatever, im lazy */
 		}
-		void c(uint8_t c) {
-			command(c);
-		}
-		void d(uint8_t d) {
-			data(d);
-		}
-		uint8_t *fb, *oldfb;
 	private:
 		SPIClass *scrSPI;
 		uint8_t sda, scl, cs, dc, res, busy;
+		uint8_t *fb, *oldfb;
 		uint32_t width, height;
 		size_t fbsiz, max_string_size;
 		uint64_t baud;
