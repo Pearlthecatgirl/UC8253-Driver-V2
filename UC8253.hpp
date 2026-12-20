@@ -158,7 +158,7 @@ class UC8253 {
 			while ((c=*(pstring+i++))!=0) {
 				if (cx>=width) {
 					cx=0;
-					cy+=8;
+					cy+=size;
 				}
 				if (cy>=height) return; /* Ignore all else */
 
@@ -167,11 +167,11 @@ class UC8253 {
 						case (uint8_t)'\0':
 							return;
 						case (uint8_t)'\n':
-							cy+=8;
+							cy+=size;
 							cx=0;
 							break;
 						case (uint8_t)'\t':
-							cx+=16;
+							cx+=size<<1;
 							break;
 						case (uint8_t)'\r':
 							cx=0;
@@ -179,8 +179,8 @@ class UC8253 {
 						default: break;
 					}
 				} else if ((uint8_t)c<=(uint8_t)'~') {
-					drawChar(cx, cy, !!bool_value, c);
-					cx+=8;
+					drawChar(cx, cy, !!bool_value, FONT_SEL_C(bm_map, c), size);
+					cx+=size;
 				} else continue; /* ignore everything else for now */
 			}
 			/* Bad behaviour, but whatever, im lazy */
