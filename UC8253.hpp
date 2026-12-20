@@ -305,7 +305,7 @@ class UC8253 {
 
 			if (upside_down) byte1++;
 			byte1=byte1<<1;
-			if (rotated) byte1++;
+			if (rotated || !rotated && upside_down) byte1++;
 			byte1=byte1<<2;
 			byte1=byte1+3;
 
