@@ -301,7 +301,7 @@ class UC8253 {
 		}
 		bool sendconfig(const bool partial_refresh=false) {
 			uint8_t byte1=0b11010;
-			command(0x00);
+			command(PSR);
 
 			if (upside_down) byte1++;
 			byte1=byte1<<1;
@@ -326,18 +326,18 @@ class UC8253 {
 			data(height&0xff);
 
 			if (partial_refresh) {
-				command(0xe0);
+				command(CCSET);
 				data(0x02);
-				command(0xe5);
+				command(TSSET);
 				data(0x6e);
-				command(0x50);
+				command(CDI);
 				data(0xC7);
 			} else {
-				command(0xe0);
+				command(CCSET);
 				data(0x02);
-				command(0xe5);
+				command(TSSET);
 				data(0x00);
-				command(0x50);
+				command(CDI);
 				data(0xD7);
 			}
 			return true;
