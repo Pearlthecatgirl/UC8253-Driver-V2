@@ -150,18 +150,18 @@ class UC8253 {
 			char pstring[this->max_string_size];
 			va_list args;
 			char c;
-			size_t cx=x, cy=y, i=0;
+			size_t cx=x, cy=y, i=0, rw=(rotated ? height : width), rh=(rotated ? width : height);
 
 			va_start(args, fmt);
 			vsprintf(pstring, fmt, args);
 			va_end(args);
 
 			while ((c=*(pstring+i++))!=0) {
-				if (cx>=width) {
+				if (cx>=rw) {
 					cx=0;
 					cy+=size;
 				}
-				if (cy>=height) return; /* Ignore all else */
+				if (cy>=rh) return; /* Ignore all else */
 
 				if ((uint8_t)c<(uint8_t)' ') {
 					switch ((uint8_t)c) {
