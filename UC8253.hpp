@@ -135,6 +135,22 @@ class UC8253 {
 
 			return true;
 		}
+		bool full_refresh(void) {
+			size_t i;
+			ASSERT(hwreset(), "hw reset failed\n");
+			command(DTM2);
+			ASSERT(waitBusy(), "waitbusy failed\n"); /* Clear the bg */
+			for (i=0;i<fbsiz;i++) data(fb[i]);
+
+			command(DTM1);
+			ASSERT(waitBusy(), "waitbusy failed\n"); /* Clear the bg */
+			for (i=0;i<fbsiz;i++) data(oldfb[i]);
+
+			sendconfig(false);
+			ASSERT(refresh(), "refresh\n");
+			ASSERT(sleep(), "sleep\n");
+			memcpy(oldfb, fb, fbsiz);
+		}
 		void pixel(const uint16_t x, const uint16_t y, const uint8_t bool_value) {
 			uint16_t ix=(rotated ? y : x), iy=(rotated ? x : y);
 			uint8_t tmpbuf=flip_byte(fb[iy*(width>>3)+(ix>>3)]);
@@ -145,7 +161,7 @@ class UC8253 {
 			bitmap(x, y, (size>>3), size, !!bool_value, bm); /* x / 8 -> for the byte width */
 		}
 		template <size_t COLS>
-		void printf(const size_t x, const size_t y, const uint8_t bool_value, const uint8_t bm_map[][COLS], const size_t size, const char *fmt, ...)  {
+		void nprintf(const size_t n, const size_t x, const size_t y, const uint8_t bool_value, const uint8_t bm_map[][COLS], const size_t size, const char *fmt, ...)  {
 			char pstring[this->max_string_size];
 			va_list args;
 			char c;
@@ -161,7 +177,7 @@ class UC8253 {
 					cy+=size;
 				}
 				if (cy>=rh) return; /* Ignore all else */
-
+				if (i>=n) return;
 				if ((uint8_t)c<(uint8_t)' ') {
 					switch ((uint8_t)c) {
 						case (uint8_t)'\0':
@@ -184,6 +200,48 @@ class UC8253 {
 				} else continue; /* ignore everything else for now */
 			}
 		}
+
+
+		template <size_t COLS>
+			void printf(const size_t x, const size_t y, const uint8_t bool_value, const uint8_t bm_map[][COLS], const size_t size, const char *fmt, ...)  {
+				char pstring[this->max_string_size];
+				va_list args;
+				char c;
+				size_t cx=x, cy=y, i=0, rw=(rotated ? height : width), rh=(rotated ? width : height);
+
+				va_start(args, fmt);
+				vsprintf(pstring, fmt, args);
+				va_end(args);
+
+				while ((c=*(pstring+i++))!=0) {
+					if (cx>=rw) {
+						cx=0;
+						cy+=size;
+					}
+					if (cy>=rh) return; /* Ignore all else */
+
+					if ((uint8_t)c<(uint8_t)' ') {
+						switch ((uint8_t)c) {
+							case (uint8_t)'\0':
+								return;
+							case (uint8_t)'\n':
+								cy+=size;
+								cx=0;
+								break;
+							case (uint8_t)'\t':
+								cx+=size<<1;
+								break;
+							case (uint8_t)'\r':
+								cx=0;
+								break;
+							default: break;
+						}
+					} else if ((uint8_t)c<=(uint8_t)'~') {
+						drawChar(cx, cy, !!bool_value, FONT_SEL_C(bm_map, c), size);
+						cx+=size;
+					} else continue; /* ignore everything else for now */
+				}
+			}
 	private:
 		SPIClass *scrSPI;
 		uint8_t sda, scl, cs, dc, res, busy;
@@ -336,7 +394,7 @@ class UC8253 {
 				command(TSSET);
 				data(0x00);
 				command(CDI);
-				data(0xD7);
+				data(0xC7);
 			}
 			return true;
 		}
