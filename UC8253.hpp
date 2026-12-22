@@ -394,7 +394,7 @@ class UC8253 {
 				command(TSSET);
 				data(0x00);
 				command(CDI);
-				data(0xC7);
+				data(0xD7);
 			}
 			return true;
 		}
