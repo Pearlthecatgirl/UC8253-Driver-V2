@@ -74,7 +74,6 @@ class UC8253 {
 			//if (!upside_down ) data(0xaa); /* padding at the start*/
 
 			if (upside_down && !rotated) {
-				data(0xaa);
 				for (i=0, j=0;i<fbsiz;i++,j++) {
 					if (j==(width>>3)) {
 						j=0;
@@ -184,7 +183,6 @@ class UC8253 {
 					cx+=size;
 				} else continue; /* ignore everything else for now */
 			}
-			/* Bad behaviour, but whatever, im lazy */
 		}
 	private:
 		SPIClass *scrSPI;
