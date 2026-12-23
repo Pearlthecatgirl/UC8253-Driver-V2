@@ -119,21 +119,9 @@ class UC8253 {
 		bool get_upside_down(bool) {return this->upside_down;}
 		void set_rotated(bool rotated) {this->rotated=rotated;}
 		bool get_rotated(bool) {return this->rotated;}
-		bool clear(void) {
-			size_t i;
-			ASSERT(hwreset(), "hw reset failed\n");
-			command(DTM2);
-			ASSERT(waitBusy(), "waitbusy failed\n"); /* Clear the bg */
-			for (i=0;i<fbsiz;i++) data(0xff);
-
-			command(DTM1);
-			ASSERT(waitBusy(), "waitbusy failed\n"); /* Clear the bg */
-			for (i=0;i<fbsiz;i++) data(0xff);
-			sendconfig(false);
-			ASSERT(refresh(), "refresh\n");
-			ASSERT(sleep(), "sleep\n");
-
-			return true;
+		bool clear(const uint8_t byte=0xff) {
+			if (!memset(fb, byte, fbsiz)) return false;
+			else return true;
 		}
 		bool full_refresh(void) {
 			size_t i;
@@ -162,45 +150,45 @@ class UC8253 {
 			bitmap(x, y, (size>>3), size, !!bool_value, bm); /* x / 8 -> for the byte width */
 		}
 		template <size_t COLS>
-		void nprintf(const size_t n, const size_t x, const size_t y, const uint8_t bool_value, const uint8_t bm_map[][COLS], const size_t size, const char *fmt, ...)  {
-			char pstring[this->max_string_size];
-			va_list args;
-			char c;
-			size_t cx=x, cy=y, i=0, rw=(rotated ? height : width), rh=(rotated ? width : height);
+			void nprintf(const size_t n, const size_t x, const size_t y, const uint8_t bool_value, const uint8_t bm_map[][COLS], const size_t size, const char *fmt, ...)  {
+				char pstring[this->max_string_size];
+				va_list args;
+				char c;
+				size_t cx=x, cy=y, i=0, rw=(rotated ? height : width), rh=(rotated ? width : height);
 
-			va_start(args, fmt);
-			vsprintf(pstring, fmt, args);
-			va_end(args);
+				va_start(args, fmt);
+				vsprintf(pstring, fmt, args);
+				va_end(args);
 
-			while ((c=*(pstring+i++))!=0) {
-				if (cx>=rw) {
-					cx=0;
-					cy+=size;
-				}
-				if (cy>=rh) return; /* Ignore all else */
-				if (i>=n) return;
-				if ((uint8_t)c<(uint8_t)' ') {
-					switch ((uint8_t)c) {
-						case (uint8_t)'\0':
-							return;
-						case (uint8_t)'\n':
-							cy+=size;
-							cx=0;
-							break;
-						case (uint8_t)'\t':
-							cx+=size<<1;
-							break;
-						case (uint8_t)'\r':
-							cx=0;
-							break;
-						default: break;
+				while ((c=*(pstring+i++))!=0) {
+					if (cx>=rw) {
+						cx=0;
+						cy+=size;
 					}
-				} else if ((uint8_t)c<=(uint8_t)'~') {
-					drawChar(cx, cy, !!bool_value, FONT_SEL_C(bm_map, c), size);
-					cx+=size;
-				} else continue; /* ignore everything else for now */
+					if (cy>=rh) return; /* Ignore all else */
+					if (i>=n) return;
+					if ((uint8_t)c<(uint8_t)' ') {
+						switch ((uint8_t)c) {
+							case (uint8_t)'\0':
+								return;
+							case (uint8_t)'\n':
+								cy+=size;
+								cx=0;
+								break;
+							case (uint8_t)'\t':
+								cx+=size<<1;
+								break;
+							case (uint8_t)'\r':
+								cx=0;
+								break;
+							default: break;
+						}
+					} else if ((uint8_t)c<=(uint8_t)'~') {
+						drawChar(cx, cy, !!bool_value, FONT_SEL_C(bm_map, c), size);
+						cx+=size;
+					} else continue; /* ignore everything else for now */
+				}
 			}
-		}
 
 
 		template <size_t COLS>
