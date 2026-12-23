@@ -383,53 +383,6 @@ class UC8253 {
 			}
 			return true;
 		}
-		//bool sendconfig(const bool partial_refresh=false) {
-		//	uint8_t byte1=0b11010;
-		//	command(PSR);
-
-		//	if (upside_down) byte1++;
-		//	byte1=byte1<<1;
-		//	if (rotated || !rotated && upside_down) byte1++;
-		//	byte1=byte1<<2;
-		//	byte1=byte1+3;
-
-		//	/*Determine the width and stuffs :3*/
-
-		//	/* For command PSR
-		//	 * BYTE 1:
-		//	 * 0b11
-		//	 *
-		//	 * */
-
-		//	data(byte1);
-		//	data(0x0e);
-
-		//	command(TRES);
-		//	data(width&0xf7);
-		//	data(height>>8);
-		//	data(height&0xff);
-
-		//	if (partial_refresh) {
-		//		command(CCSET);
-		//		data(0x02);
-		//		//command(TSSET);
-		//		//data(0x6e);
-		//		command(TSSET);
-		//		data(0x53);
-		//		command(CDI);
-		//		data(0xC7);
-		//	} else {
-		//		command(CCSET);
-		//		data(0x02);
-		//		//command(TSSET);
-		//		//data(0x00);
-		//		command(TSSET);
-		//		data(0x53);
-		//		command(CDI);
-		//		data(0xC7);
-		//	}
-		//	return true;
-		//}
 		uint8_t flip_byte(uint8_t byte) {
 			uint8_t LUT[]={
 				0x00, 0x80, 0x40, 0xC0, 0x20, 0xA0, 0x60, 0xE0, 0x10, 0x90, 0x50, 0xD0, 0x30, 0xB0, 0x70, 0xF0, 
