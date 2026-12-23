@@ -150,6 +150,7 @@ class UC8253 {
 			ASSERT(refresh(), "refresh\n");
 			ASSERT(sleep(), "sleep\n");
 			memcpy(oldfb, fb, fbsiz);
+			return true;
 		}
 		void pixel(const uint16_t x, const uint16_t y, const uint8_t bool_value) {
 			uint16_t ix=(rotated ? y : x), iy=(rotated ? x : y);
