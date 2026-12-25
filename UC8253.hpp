@@ -60,61 +60,7 @@ class UC8253 {
 			scrSPI->end();
 			return true;
 		}
-		bool partial_refresh(void) {
-			size_t i, j;
-			if (!hwreset()) return false;
-			sendconfig(true);
-			setPartialWin(0, 0, 240, 415);
-			command(PTIN);
-			command(DTM2);
-			if (!waitBusy()) return false;
-
-			/* refactor this later TODO! */
-
-			//if (!upside_down ) data(0xaa); /* padding at the start*/
-
-			if (upside_down && !rotated) {
-				for (i=0, j=0;i<fbsiz;i++,j++) {
-					if (j==(width>>3)) {
-						j=0;
-						data(0xaa);/* screen padding?*/
-					}
-					data(fb[i]);
-				}
-			} else if (!upside_down && !rotated) {
-				data(0xaa);
-				for (i=0, j=0;i<fbsiz;i++,j++) {
-					if (j==(width>>3)) {
-						j=0;
-						data(0xaa);/* screen padding?*/
-					}
-					data(fb[i]);
-				}
-			} else if (upside_down && rotated) {
-				size_t k,l;
-				for (k=0;k<height;k++) {
-					for (l=(width>>3)-1;l>0;l--) {
-						data(flip_byte(fb[k*(width>>3)+l]));
-					}
-					data(flip_byte(fb[k*(width>>3)]));
-					data(0xaa);
-				}
-			} else if (!upside_down && rotated) {
-				for (i=0, j=0;i<fbsiz;i++,j++) {
-					if (j==(width>>3)) {
-						j=0;
-						data(0xaa);/* screen padding?*/
-					}
-					data(fb[i]);
-				}
-			}
-
-			if (!refresh()) return false;
-			command(PTOUT);
-			if (!sleep()) return false;
-
-			return true;
-		}
+		
 		void set_upside_down(bool upside_down) {this->upside_down=upside_down;}
 		bool get_upside_down(bool) {return this->upside_down;}
 		void set_rotated(bool rotated) {this->rotated=rotated;}
@@ -123,44 +69,79 @@ class UC8253 {
 			if (!memset(fb, byte, fbsiz)) return false;
 			else return true;
 		}
-		bool full_refresh(void) {
+		bool fb_send(const bool padding, const uint8_t reg, const uint8_t *fb) {
 			size_t i, j, k, l;
-			ASSERT(hwreset(), "hw reset failed\n");
-			command(DTM2);
+			command(reg);
 			ASSERT(waitBusy(), "waitbusy failed\n"); /* Clear the bg */
-			if (upside_down && !rotated) {
-				for (i=0;i<fbsiz;i++) data(fb[i]);
-			} else if (!upside_down && !rotated) {
-				for (k=0;k<height;k++) {
-					for (l=(width>>3)-1;l>0;l--) data(flip_byte(fb[k*(width>>3)+l]));
-					data(flip_byte(fb[k*(width>>3)]));
+			if (!padding) {
+				if (upside_down && !rotated) for (i=0;i<fbsiz;i++) data(fb[i]);
+				else if (!upside_down && !rotated) {
+					for (k=0;k<height;k++) {
+						for (l=(width>>3)-1;l>0;l--) data(flip_byte(fb[k*(width>>3)+l]));
+						data(flip_byte(fb[k*(width>>3)]));
+					}
+				} else if (upside_down && rotated) {
+					for (k=0;k<height;k++) {
+						for (l=(width>>3)-1;l>0;l--) data(flip_byte(fb[k*(width>>3)+l]));
+						data(flip_byte(fb[k*(width>>3)]));
+					}
+				} else if (!upside_down && rotated) for (i=0;i<fbsiz;i++) data(fb[i]);
+			} else {
+				if (upside_down && !rotated) {
+					for (i=0, j=0;i<fbsiz;i++,j++) {
+						if (j==(width>>3)) {
+							j=0;
+							data(0xaa);/* screen padding?*/
+						}
+						data(fb[i]);
+					}
+				} else if (!upside_down && !rotated) {
+					data(0xaa);
+					for (i=0, j=0;i<fbsiz;i++,j++) {
+						if (j==(width>>3)) {
+							j=0;
+							data(0xaa);/* screen padding?*/
+						}
+						data(fb[i]);
+					}
+				} else if (upside_down && rotated) {
+					for (k=0;k<height;k++) {
+						for (l=(width>>3)-1;l>0;l--) data(flip_byte(fb[k*(width>>3)+l]));
+						data(flip_byte(fb[k*(width>>3)]));
+						data(0xaa);
+					}
+				} else if (!upside_down && rotated) {
+					for (i=0, j=0;i<fbsiz;i++,j++) {
+						if (j==(width>>3)) {
+							j=0;
+							data(0xaa);/* screen padding?*/
+						}
+						data(fb[i]);
+					}
 				}
-			} else if (upside_down && rotated) {
-				for (k=0;k<height;k++) {
-					for (l=(width>>3)-1;l>0;l--) data(flip_byte(fb[k*(width>>3)+l]));
-					data(flip_byte(fb[k*(width>>3)]));
-				}
-			} else if (!upside_down && rotated) {
-				for (i=0;i<fbsiz;i++) data(fb[i]);
 			}
+			return true;
+		}
+		bool partial_refresh(void) {
+			size_t i, j;
+			if (!hwreset()) return false;
+			sendconfig(true);
+			setPartialWin(0, 0, 240, 415);
+			command(PTIN);
 
-			command(DTM1);
-			ASSERT(waitBusy(), "waitbusy failed\n"); /* Clear the bg */
-			if (upside_down && !rotated) {
-				for (i=0;i<fbsiz;i++) data(oldfb[i]);
-			} else if (!upside_down && !rotated) {
-				for (k=0;k<height;k++) {
-					for (l=(width>>3)-1;l>0;l--) data(flip_byte(oldfb[k*(width>>3)+l]));
-					data(flip_byte(oldfb[k*(width>>3)]));
-				}
-			} else if (upside_down && rotated) {
-				for (k=0;k<height;k++) {
-					for (l=(width>>3)-1;l>0;l--) data(flip_byte(oldfb[k*(width>>3)+l]));
-					data(flip_byte(oldfb[k*(width>>3)]));
-				}
-			} else if (!upside_down && rotated) {
-				for (i=0;i<fbsiz;i++) data(oldfb[i]);
-			}
+			fb_send(true, DTM2, fb);
+
+			if (!refresh()) return false;
+			command(PTOUT);
+			if (!sleep()) return false;
+
+			return true;
+		}
+		bool full_refresh(void) {
+			ASSERT(hwreset(), "hw reset failed\n");
+
+			fb_send(false, DTM2, fb);
+			fb_send(false, DTM1, oldfb);
 
 			sendconfig(false);
 			ASSERT(refresh(), "refresh\n");
