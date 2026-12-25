@@ -146,6 +146,14 @@ class UC8253 {
 			tmpbuf=(tmpbuf&~(1<<(ix%8)))|((!!bool_value)<<(ix%8));
 			fb[iy*(width>>3)+(ix>>3)]=flip_byte(tmpbuf);
 		}
+		void rect(const uint16_t x, const uint16_t y, const uint16_t w, const uint16_t h, const uint8_t bool_value) {
+			uint16_t i,j;
+			for (i=y;i<y+h;i++) {
+				for (j=x;j<x+w;j++) {
+					pixel(j, i, !!bool_value);
+				}
+			}
+		}
 		void drawChar(const uint16_t x, const uint16_t y, uint8_t bool_value, const uint8_t *bm, const size_t size) {
 			bitmap(x, y, (size>>3), size, !!bool_value, bm); /* x / 8 -> for the byte width */
 		}
@@ -362,13 +370,15 @@ class UC8253 {
 			data(height&0xff);
 
 			if (!partial_refresh) {
+				command(0x50);
+				data(0xc7);
+			} else {
 				command(0xE0);
 				data(0x02);
 				command(0xE5);
-				data(0x53);
-			} else {
+				data(0x6E);
 				command(0x50);
-				data(0xC7);
+				data(0xE7);
 			}
 			return true;
 		}
