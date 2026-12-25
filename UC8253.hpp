@@ -124,15 +124,43 @@ class UC8253 {
 			else return true;
 		}
 		bool full_refresh(void) {
-			size_t i;
+			size_t i, j, k, l;
 			ASSERT(hwreset(), "hw reset failed\n");
 			command(DTM2);
 			ASSERT(waitBusy(), "waitbusy failed\n"); /* Clear the bg */
-			for (i=0;i<fbsiz;i++) data(fb[i]);
+			if (upside_down && !rotated) {
+				for (i=0;i<fbsiz;i++) data(fb[i]);
+			} else if (!upside_down && !rotated) {
+				for (k=0;k<height;k++) {
+					for (l=(width>>3)-1;l>0;l--) data(flip_byte(fb[k*(width>>3)+l]));
+					data(flip_byte(fb[k*(width>>3)]));
+				}
+			} else if (upside_down && rotated) {
+				for (k=0;k<height;k++) {
+					for (l=(width>>3)-1;l>0;l--) data(flip_byte(fb[k*(width>>3)+l]));
+					data(flip_byte(fb[k*(width>>3)]));
+				}
+			} else if (!upside_down && rotated) {
+				for (i=0;i<fbsiz;i++) data(fb[i]);
+			}
 
 			command(DTM1);
 			ASSERT(waitBusy(), "waitbusy failed\n"); /* Clear the bg */
-			for (i=0;i<fbsiz;i++) data(oldfb[i]);
+			if (upside_down && !rotated) {
+				for (i=0;i<fbsiz;i++) data(oldfb[i]);
+			} else if (!upside_down && !rotated) {
+				for (k=0;k<height;k++) {
+					for (l=(width>>3)-1;l>0;l--) data(flip_byte(oldfb[k*(width>>3)+l]));
+					data(flip_byte(oldfb[k*(width>>3)]));
+				}
+			} else if (upside_down && rotated) {
+				for (k=0;k<height;k++) {
+					for (l=(width>>3)-1;l>0;l--) data(flip_byte(oldfb[k*(width>>3)+l]));
+					data(flip_byte(oldfb[k*(width>>3)]));
+				}
+			} else if (!upside_down && rotated) {
+				for (i=0;i<fbsiz;i++) data(oldfb[i]);
+			}
 
 			sendconfig(false);
 			ASSERT(refresh(), "refresh\n");
